@@ -1,7 +1,11 @@
 class User {
+  final String uid;
   final String nombre;
   final String email;
-  final String password;
 
-  const User({required this.nombre, required this.email, required this.password});
+  const User({
+    required this.uid,
+    required this.nombre,
+    required this.email,
+  });
 }

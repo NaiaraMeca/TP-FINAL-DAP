@@ -1,78 +1,130 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tp3/entities/elemento.dart';
 import 'package:tp3/entities/user.dart';
 
-//AUTENTI
+// --- AUTENTICACIÓN ---
 
-class AuthNotifier extends Notifier<User?> {
-  final List<User> _usuariosRegistrados = [
-    const User(nombre: 'Admin', email: 'admin@mail.com', password: '123')
-  ];
+final authStateProvider = StreamProvider<User?>((ref) {
+  return fb.FirebaseAuth.instance.userChanges().map((fbUser) {
+    if (fbUser == null) return null;
+    final nombre = fbUser.displayName;
+    return User(
+      uid: fbUser.uid,
+      nombre: (nombre != null && nombre.isNotEmpty) ? nombre : 'Usuario',
+      email: fbUser.email ?? '',
+    );
+  });
+});
 
+class AuthNotifier extends Notifier<void> {
   @override
-  User? build() => null; // SIN USUARIO
+  void build() {}
 
-  bool registrar(User nuevoUser) {
-    if (_usuariosRegistrados.any((u) => u.email == nuevoUser.email)) return false;
-    _usuariosRegistrados.add(nuevoUser);
-    state = nuevoUser;
-    return true;
-  }
-
-  bool login(String email, String password) {
-    for (var u in _usuariosRegistrados) {
-      if (u.email == email && u.password == password) {
-        state = u;
-        return true;
-      }
+  Future<String?> registrar({
+    required String nombre,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final cred = await fb.FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      await cred.user?.updateDisplayName(nombre);
+      await cred.user?.reload();
+      return null;
+    } on fb.FirebaseAuthException catch (e) {
+      return _mensajeAuth(e.code);
+    } catch (_) {
+      return 'Ocurrió un error al registrar el usuario';
     }
-    return false;
   }
 
-  void logout() {
-    state = null;
+  Future<String?> login({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      await fb.FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      return null;
+    } on fb.FirebaseAuthException catch (e) {
+      return _mensajeAuth(e.code);
+    } catch (_) {
+      return 'Ocurrió un error al iniciar sesión';
+    }
+  }
+
+  Future<void> logout() async {
+    await fb.FirebaseAuth.instance.signOut();
+  }
+
+  String _mensajeAuth(String code) {
+    switch (code) {
+      case 'email-already-in-use':
+        return 'El email ya está registrado';
+      case 'invalid-email':
+        return 'El formato del email no es válido';
+      case 'weak-password':
+        return 'La contraseña es muy débil (mínimo 6 caracteres)';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Email o contraseña incorrectos';
+      default:
+        return 'Error de autenticación ($code)';
+    }
   }
 }
 
-final authProvider = NotifierProvider<AuthNotifier, User?>(() {
-  return AuthNotifier();
+final authProvider = NotifierProvider<AuthNotifier, void>(AuthNotifier.new);
+
+// --- ELEMENTOS (CLOUD FIRESTORE) ---
+
+final elementosStreamProvider = StreamProvider<List<Elemento>>((ref) {
+  final authUser = ref.watch(authStateProvider).when(
+        data: (user) => user,
+        loading: () => null,
+        error: (_, __) => null,
+      );
+  if (authUser == null) return Stream.value(<Elemento>[]);
+
+  return FirebaseFirestore.instance
+      .collection('elementos')
+      .snapshots()
+      .map((snapshot) {
+    return snapshot.docs
+        .map((doc) => Elemento.fromMap(doc.id, doc.data()))
+        .toList();
+  });
 });
 
-class ElementosNotifier extends Notifier<List<Elemento>> {
+class ElementosNotifier extends Notifier<void> {
   @override
-  List<Elemento> build() {
-    // LISTA
-    return [
-      const Elemento( //JUEGO
-        id: '1', 
-        titulo: 'Adopt Me', 
-        descripcion: 'Juego de rol y mascotas.', 
-        imagen: 'https://static.wikia.nocookie.net/adoptme/images/8/8d/Evento_de_Halloween_%282020%29.png/revision/latest?cb=20250302142024&path-prefix=es', 
-        creador: 'Uplift Games', 
-        anio: 2017
-      ),
-    ];
+  void build() {}
+
+  Future<void> agregar(Elemento e) async {
+    await FirebaseFirestore.instance.collection('elementos').add(e.toMap());
   }
 
-  // ALTA
-  void agregar(Elemento e) {
-    state = [...state, e];
+  Future<void> modificar(Elemento editado) async {
+    await FirebaseFirestore.instance
+        .collection('elementos')
+        .doc(editado.id)
+        .update(editado.toMap());
   }
-  
-  // MODI
-  void modificar(Elemento editado) {
-    state = [
-      for (final e in state) 
-        if (e.id == editado.id) editado else e
-    ];
-  }
-  
-  // BAAAAAKAAAAAAAAAAAAAAAAAAAAAAA
-  void eliminar(String id) {
-    state = state.where((e) => e.id != id).toList();
+
+  Future<void> eliminar(String id) async {
+    await FirebaseFirestore.instance
+        .collection('elementos')
+        .doc(id)
+        .delete();
   }
 }
 
-final elementosProvider = NotifierProvider<ElementosNotifier, List<Elemento>>(() {
-  return ElementosNotifier();
-});
+final elementosProvider =
+    NotifierProvider<ElementosNotifier, void>(ElementosNotifier.new);

@@ -8,37 +8,56 @@ class HomePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final elementos = ref.watch(elementosProvider);
-    final user = ref.watch(authProvider);
+    final elementosAsync = ref.watch(elementosStreamProvider);
+    final user = ref.watch(authStateProvider).when(
+          data: (u) => u,
+          loading: () => null,
+          error: (_, __) => null,
+        );
 
     return Scaffold(
       appBar: AppBar(
-        title: Text("Hola, ${user?.nombre ?? ''}"),
+        title: Text('Hola, ${user?.nombre ?? ''}'),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
-            onPressed: () {
-              ref.read(authProvider.notifier).logout();
-              context.go('/login');
+            onPressed: () async {
+              await ref.read(authProvider.notifier).logout();
             },
-          )
+          ),
         ],
       ),
-      body: ListView.builder(
-        itemCount: elementos.length,
-        itemBuilder: (context, index) {
-          final el = elementos[index];
-          return ListTile(
-            leading: Image.network(el.imagen, width: 60, height: 60, fit: BoxFit.cover),
-            title: Text(el.titulo),
-            subtitle: Text('Lanzamiento: ${el.anio}'),
-            trailing: const Icon(Icons.arrow_forward_ios),
-            onTap: () => context.push('/detalle', extra: el),
+      body: elementosAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, _) => Center(child: Text('Error al cargar: $err')),
+        data: (elementos) {
+          if (elementos.isEmpty) {
+            return const Center(child: Text('No hay elementos cargados'));
+          }
+          return ListView.builder(
+            itemCount: elementos.length,
+            itemBuilder: (context, index) {
+              final el = elementos[index];
+              return ListTile(
+                leading: Image.network(
+                  el.imagen,
+                  width: 60,
+                  height: 60,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      const Icon(Icons.videogame_asset, size: 40),
+                ),
+                title: Text(el.titulo),
+                subtitle: Text('Creador: ${el.creador} | Año: ${el.anio}'),
+                trailing: const Icon(Icons.arrow_forward_ios),
+                onTap: () => context.push('/detalle', extra: el),
+              );
+            },
           );
         },
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/formulario'), 
+        onPressed: () => context.push('/formulario'),
         child: const Icon(Icons.add),
       ),
     );

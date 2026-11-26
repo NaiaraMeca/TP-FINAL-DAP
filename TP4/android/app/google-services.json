@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "772521539094",
+    "project_id": "tp-final-dap-diaz",
+    "storage_bucket": "tp-final-dap-diaz.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:772521539094:android:7df5ea951c0fd44ade6737",
+        "android_client_info": {
+          "package_name": "com.example.tp3"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDHviv2vpQZ8sBb29SCNEkxcxTfVN6vMaQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
